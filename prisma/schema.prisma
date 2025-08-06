@@ -1,0 +1,837 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  ext_expires_in    Int?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+enum CameraType {
+  TWO_DIMENSIONAL
+  THREE_DIMENSIONAL
+}
+
+enum UserRole {
+  ADMIN
+  SUPERVISOR
+  USER
+}
+
+enum UserLanguage {
+  PT_BR
+  EN
+  ES
+}
+
+enum UserProfile {
+  SECURITY_TECHNICIAN
+  IT
+  ELECTRICIAN
+}
+
+model User {
+  id                    String        @id @default(uuid())
+  name                  String?
+  email                 String?       @unique
+  occupation            String?
+  phone                 String?
+  emailVerified         DateTime?
+  image                 String?
+  registration          String?
+  controlNumber         String?
+  shouldCompleteProfile Boolean       @default(true)
+  role                  UserRole      @default(USER)
+  language              UserLanguage  @default(PT_BR)
+  profile               UserProfile?
+  accounts              Account[]
+  professional          Professional?
+  APIKey                ApiKey[]
+  teamId                String?
+  team                  Team?         @relation(fields: [teamId], references: [id])
+  deviceId              String?
+  device                Device?       @relation(fields: [deviceId], references: [id])
+
+  VideosRetentionPolicy VideosRetentionPolicy[]
+}
+
+model Device {
+  id                     String   @id @default(cuid())
+  key                    String
+  deviceModel            String?
+  operatingSystem        String?
+  operatingSystemVersion String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  user                   User[]
+
+  @@map("devices")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  key        String    @unique @default(cuid())
+  user       User?     @relation(fields: [userId], references: [id])
+  userId     String?   @unique
+  enabled    Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model VideoDirectory {
+  id              String            @id @default(cuid())
+  title           String            @unique
+  team            String?
+  activityDate    DateTime
+  status          String
+  infractionCount Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  videos          MediaProjection[]
+
+  @@unique([team, activityDate])
+  @@map("videoDirectories")
+}
+
+model MediaProjection {
+  id                String          @id
+  hash              String?         @unique
+  fileName          String?         @unique
+  filePath          String?         @unique
+  team              Json?           @db.JsonB
+  activityDate      DateTime?
+  smacId            String?
+  url               String?         @db.Text
+  location          String?         @db.Text
+  score             Int?
+  type              MediaType       @default(IMAGE)
+  source            Json?           @db.JsonB
+  deviations        Json[]          @db.JsonB
+  activityType      Json?           @db.JsonB
+  bboxes            Json?           @db.JsonB
+  serviceId         String?
+  timestamp         DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  videoId           String?
+  imageCapturedTime Float?
+  isManualDeviation Boolean?        @default(false)
+  autoDelete        Boolean?
+  status            String?
+  videoDirectory    VideoDirectory? @relation(fields: [videoDirectoryId], references: [id])
+  videoDirectoryId  String?
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+model Camera {
+  id                   String        @id @default(cuid())
+  serieNumber          String?       @unique
+  warrantyValidityDate DateTime?
+  observation          String?
+  totemId              String?
+  softwareInstalled    String?
+  implementedYear      String?
+  movementDate         DateTime?
+  cameraModelId        String?
+  cameraStatusId       String?
+  teamId               String?
+  team                 Team?         @relation(fields: [teamId], references: [id])
+  cameraModel          CameraModel?  @relation(fields: [cameraModelId], references: [id])
+  cameraStatus         CameraStatus? @relation(fields: [cameraStatusId], references: [id])
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@map("cameras")
+}
+
+model Team {
+  id                   String                 @id @default(cuid())
+  name                 String                 @unique @db.Text
+  licensePlate         String?                @db.Text
+  processId            String?
+  companyId            String?
+  localityId           String?
+  locality             Locality?              @relation(fields: [localityId], references: [id])
+  company              Company?               @relation(fields: [companyId], references: [id])
+  process              Process?               @relation(fields: [processId], references: [id])
+  cameras              Camera[]
+  ProfessionalsOnTeams ProfessionalsOnTeams[]
+  user                 User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProfessionalsOnTeams {
+  team           Team         @relation(fields: [teamId], references: [id])
+  teamId         String
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  professionalId String
+  assignedAt     DateTime     @default(now())
+  assignedBy     String
+
+  @@id([teamId, professionalId])
+}
+
+model Professional {
+  id                   String                 @id @default(cuid())
+  name                 String                 @db.Text
+  company              String                 @db.Text
+  ProfessionalsOnTeams ProfessionalsOnTeams[]
+
+  user   User?   @relation(fields: [userId], references: [id])
+  userId String? @unique
+}
+
+model ServiceProjection {
+  id           String    @id
+  name         String
+  activityType Json      @db.JsonB
+  city         String?   @db.Text
+  location     String?   @db.Text
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  teams        Json[]    @db.JsonB
+  score        Int?
+  sources      Json[]
+  deviations   Json[]    @db.JsonB
+  status       String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([name, activityType])
+}
+
+model ServiceEvent {
+  id        String   @id @default(cuid())
+  streamId  String   @default(cuid())
+  type      String   @db.Text
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now())
+  version   Int
+  actor     String?
+
+  @@unique([version, streamId])
+  @@index([streamId])
+}
+
+model FullAPRAnsweredEvent {
+  id        String   @id @default(cuid())
+  streamId  String   @default(cuid())
+  type      String   @db.Text
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now())
+  version   Int
+  actor     String?
+
+  @@unique([version, streamId])
+  @@index([streamId])
+}
+
+model RuleTemplate {
+  id String @id @default(cuid())
+
+  activityType         ActivityType           @relation(fields: [activityTypeId], references: [id])
+  activityTypeId       String                 @unique
+  QuestionsOnTemplates QuestionsOnTemplates[]
+}
+
+model RuleQuestion {
+  id String @id @default(cuid())
+
+  question                  String   @unique
+  answers                   String[]
+  expectedAnswers           String[]
+  isMultipleAnswers         Boolean  @default(true)
+  isMultipleExpectedAnswers Boolean  @default(false)
+  image                     String?
+
+  QuestionsOnTemplates QuestionsOnTemplates[]
+}
+
+model APRAnswersProjection {
+  id             String    @id
+  questions      Json[]    @db.JsonB
+  service        Json
+  activityType   Json      @db.JsonB
+  activityFailed Boolean
+  company        Json?
+  serviceNote    String?
+  signatures     Json?
+  startDateIn    DateTime?
+  endDateIn      DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model QuestionsOnTemplates {
+  template   RuleTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  templateId String
+  question   RuleQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  questionId String
+
+  @@id([templateId, questionId])
+}
+
+model ActivityType {
+  id String @id @default(cuid())
+
+  name                            String                             @unique
+  RuleTemplate                    RuleTemplate[]
+  ActivityTypesOnNeuralNetworks   ActivityTypesOnNeuralNetworks[]
+  createdAt                       DateTime                           @default(now())
+  updatedAt                       DateTime                           @updatedAt
+  ActivityTypesOnInfractions      ActivityTypesOnInfractions[]
+  ActivityTypesOnSmacFormQuestion ActivityTypesOnSmacFormQuestions[]
+  ActivityTypesOnRegimes          ActivityTypesOnRegimes[]
+  ActivityTypesOnCompanies        ActivityTypesOnCompanies[]
+}
+
+model ActivityTypesOnInfractions {
+  activityType   ActivityType @relation(fields: [activityTypeId], references: [id], onDelete: Cascade)
+  activityTypeId String
+  infraction     Infraction   @relation(fields: [infractionId], references: [id], onDelete: Cascade)
+  infractionId   String
+
+  @@id([activityTypeId, infractionId])
+}
+
+model Class {
+  id String @id @default(cuid())
+
+  name String @unique
+
+  neuralNetworks ClassesOnNeuralNetworks[]
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+}
+
+model NeuralNetwork {
+  id String @id @default(cuid())
+
+  name           String   @unique
+  description    String?
+  type           String
+  model          String
+  weight         String
+  weightFileName String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  classes                       ClassesOnNeuralNetworks[]
+  ActivityTypesOnNeuralNetworks ActivityTypesOnNeuralNetworks[]
+  ActuatorsOnNeuralNetworks     ActuatorsOnNeuralNetworks[]
+}
+
+model ClassesOnNeuralNetworks {
+  class           Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  classId         String
+  neuralNetwork   NeuralNetwork @relation(fields: [neuralNetworkId], references: [id], onDelete: Cascade)
+  neuralNetworkId String
+
+  @@id([classId, neuralNetworkId])
+}
+
+model ActuatorsOnNeuralNetworks {
+  actuator        Actuator      @relation(fields: [actuatorId], references: [id], onDelete: Cascade)
+  actuatorId      String
+  neuralNetwork   NeuralNetwork @relation(fields: [neuralNetworkId], references: [id], onDelete: Cascade)
+  neuralNetworkId String
+
+  @@id([actuatorId, neuralNetworkId])
+}
+
+model Actuator {
+  id                        String                      @id @default(cuid())
+  name                      String                      @unique @db.Text
+  type                      ActuatorType                @default(SMART_WATCH)
+  metadata                  Json?                       @db.JsonB
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  ActuatorsOnNeuralNetworks ActuatorsOnNeuralNetworks[]
+}
+
+enum ActuatorType {
+  SMART_WATCH
+  LED_VEST
+}
+
+model ActivityTypesOnNeuralNetworks {
+  activityType    ActivityType  @relation(fields: [activityTypeId], references: [id], onDelete: Cascade)
+  activityTypeId  String
+  neuralNetwork   NeuralNetwork @relation(fields: [neuralNetworkId], references: [id], onDelete: Cascade)
+  neuralNetworkId String
+
+  @@id([activityTypeId, neuralNetworkId])
+}
+
+enum InfractionSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  STOPPAGE
+}
+
+model InfractionSeverityScore {
+  id String @id @default(cuid())
+
+  type      InfractionSeverity @unique
+  score     Int
+  updatedAt DateTime           @updatedAt
+  createdAt DateTime           @default(now())
+}
+
+model Infraction {
+  id                             String                           @id @default(cuid())
+  name                           String                           @unique
+  type                           InfractionSeverity
+  shortcut                       String?                          @unique
+  image                          String?
+  createdAt                      DateTime                         @default(now())
+  updatedAt                      DateTime                         @updatedAt
+  ActivityTypesOnInfractions     ActivityTypesOnInfractions[]
+  infractionLabel                InfractionLabel?                 @relation(fields: [infractionLabelId], references: [id])
+  infractionLabelId              String?
+  InfractionsOnSmacFormQuestions InfractionsOnSmacFormQuestions[]
+}
+
+model InfractionLabel {
+  id         String       @id @default(cuid())
+  name       String       @unique
+  shortcut   String?      @unique
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  Infraction Infraction[]
+}
+
+model SmacAnswersProjection {
+  id               String    @id
+  videoName        String?
+  videoType        String?
+  activityType     Json?     @db.JsonB
+  activityDate     DateTime
+  analysisDate     DateTime  @default(now())
+  isRiskArea       Boolean   @default(false)
+  controlNumber    String?
+  analysisTime     String?
+  team             Json?
+  company          Json?
+  location         String?
+  status           String?
+  infractionLabels Json[]    @db.JsonB
+  isFinished       Boolean   @default(false)
+  owner            String?
+  service          Json?
+  finishedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model SmacAnswersEvent {
+  id        String   @id @default(cuid())
+  streamId  String   @default(cuid())
+  type      String   @db.Text
+  payload   Json     @db.JsonB
+  createdAt DateTime @default(now())
+  version   Int
+  actor     String?
+
+  @@unique([version, streamId])
+  @@index([streamId])
+}
+
+model Company {
+  id                               String                             @id @default(cuid())
+  name                             String                             @unique
+  code                             String                             @unique
+  createdAt                        DateTime                           @default(now())
+  updatedAt                        DateTime                           @updatedAt
+  smacFormId                       String?
+  smacForm                         SmacForm?                          @relation(fields: [smacFormId], references: [id])
+  CompaniesOnLocalities            CompaniesOnLocalities[]
+  Team                             Team[]
+  CompaniesOnRegimes               CompaniesOnRegimes[]
+  AprForm                          FullAPR[]
+  ActivityTypesOnSmacFormQuestions ActivityTypesOnSmacFormQuestions[]
+  ActivityTypesOnCompanies         ActivityTypesOnCompanies[]
+
+  @@map("companies")
+}
+
+model Locality {
+  id                    String                  @id @default(cuid())
+  name                  String                  @unique
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  CompaniesOnLocalities CompaniesOnLocalities[]
+  Team                  Team[]
+
+  @@map("localities")
+}
+
+model CompaniesOnLocalities {
+  companyId  String
+  localityId String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  locality   Locality @relation(fields: [localityId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, localityId])
+  @@map("companiesOnLocalities")
+}
+
+model Process {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Team      Team[]
+
+  @@map("processes")
+}
+
+model CameraStatus {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Camera    Camera[]
+
+  @@map("camerasStatus")
+}
+
+model CameraModel {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  provider  String
+  type      CameraType @default(TWO_DIMENSIONAL)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  Camera    Camera[]
+
+  @@map("camerasModel")
+}
+
+model SmacForm {
+  id                                  String                                @id @default(cuid())
+  name                                String
+  createdAt                           DateTime                              @default(now())
+  updatedAt                           DateTime                              @updatedAt
+  companies                           Company[]
+  SmacFormQuestionsOnSmacFormSections SmacFormQuestionsOnSmacFormSections[]
+
+  @@map("smacForms")
+}
+
+model SmacFormSection {
+  id                                  String                                @id @default(cuid())
+  name                                String
+  createdAt                           DateTime                              @default(now())
+  updatedAt                           DateTime                              @updatedAt
+  SmacFormQuestionsOnSmacFormSections SmacFormQuestionsOnSmacFormSections[]
+
+  @@map("smacFormSections")
+}
+
+model SmacFormQuestionsOnSmacFormSections {
+  id            String           @id @default(cuid())
+  questionId    String
+  question      SmacFormQuestion @relation(fields: [questionId], references: [id])
+  questionOrder Int
+  sectionId     String
+  section       SmacFormSection  @relation(fields: [sectionId], references: [id])
+  sectionOrder  Int
+  smacFormId    String
+  smacForm      SmacForm         @relation(fields: [smacFormId], references: [id])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([smacFormId, sectionId, questionId])
+  @@map("smacFormSectionsOnSmacFormSections")
+}
+
+model SmacFormQuestion {
+  id                     String               @id @default(cuid())
+  question               String               @unique
+  smacFormQuestionTypeId String
+  smacFormQuestionType   SmacFormQuestionType @relation(fields: [smacFormQuestionTypeId], references: [id])
+
+  createdAt                           DateTime                              @default(now())
+  updatedAt                           DateTime                              @updatedAt
+  SmacFormQuestionsOnSmacFormSections SmacFormQuestionsOnSmacFormSections[]
+  InfractionsOnSmacFormQuestions      InfractionsOnSmacFormQuestions[]
+  ActivityTypesOnSmacFormQuestion     ActivityTypesOnSmacFormQuestions[]
+  SmacFormAnswersOnSmacFormQuestions  SmacFormAnswersOnSmacFormQuestions[]
+
+  @@map("smacFormQuestions")
+}
+
+model ActivityTypesOnSmacFormQuestions {
+  id                 String           @id @default(cuid())
+  smacFormQuestionId String
+  activityType       ActivityType     @relation(fields: [activityTypeId], references: [id], onDelete: Cascade)
+  activityTypeId     String
+  SmacFormQuestion   SmacFormQuestion @relation(fields: [smacFormQuestionId], references: [id])
+  companyId          String?
+  company            Company?         @relation(fields: [companyId], references: [id])
+
+  @@unique([smacFormQuestionId, activityTypeId, companyId])
+  @@map("activityTypesOnSmacFormQuestions")
+}
+
+model ActivityTypesOnCompanies {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id])
+  activityTypeId String
+  activityType   ActivityType @relation(fields: [activityTypeId], references: [id])
+
+  @@unique([activityTypeId, companyId])
+  @@map("activityTypesOnCompanies")
+}
+
+model InfractionsOnSmacFormQuestions {
+  id                 String           @id @default(cuid())
+  smacFormQuestion   SmacFormQuestion @relation(fields: [smacFormQuestionId], references: [id], onDelete: Cascade)
+  smacFormQuestionId String
+  infraction         Infraction       @relation(fields: [infractionId], references: [id], onDelete: Cascade)
+  infractionId       String
+
+  @@unique([smacFormQuestionId, infractionId])
+  @@map("infractionsOnSmacFormQuestions")
+}
+
+model SmacFormQuestionType {
+  id               String             @id @default(cuid())
+  name             String             @unique
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  SmacFormQuestion SmacFormQuestion[]
+
+  @@map("smacFormQuestionTypes")
+}
+
+model SmacFormAnswer {
+  id                                 String                               @id @default(cuid())
+  name                               String                               @unique
+  createdAt                          DateTime                             @default(now())
+  updatedAt                          DateTime                             @updatedAt
+  SmacFormAnswersOnSmacFormQuestions SmacFormAnswersOnSmacFormQuestions[]
+
+  @@map("smacFormAnswers")
+}
+
+model SmacFormAnswersOnSmacFormQuestions {
+  id                 String           @id @default(cuid())
+  smacFormQuestionId String
+  smacFormQuestion   SmacFormQuestion @relation(fields: [smacFormQuestionId], references: [id], onDelete: Cascade)
+  smacFormAnswerId   String
+  smacFormAnswer     SmacFormAnswer   @relation(fields: [smacFormAnswerId], references: [id], onDelete: Cascade)
+
+  @@unique([smacFormAnswerId, smacFormQuestionId])
+  @@map("smacFormAnswersOnSmacFormQuestions")
+}
+
+model Regime {
+  id                     String                   @id @default(cuid())
+  name                   String                   @unique
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  CompaniesOnRegimes     CompaniesOnRegimes[]
+  ActivityTypesOnRegimes ActivityTypesOnRegimes[]
+  AprForm                FullAPR[]
+
+  @@map("regimes")
+}
+
+model CompaniesOnRegimes {
+  id        String   @default(cuid())
+  companyId String
+  regimeId  String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  regime    Regime   @relation(fields: [regimeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([companyId, regimeId, id])
+  @@map("companiesOnRegimes")
+}
+
+model ActivityTypesOnRegimes {
+  id             String       @default(cuid())
+  activityTypeId String
+  regimeId       String
+  regime         Regime       @relation(fields: [regimeId], references: [id], onDelete: Cascade)
+  activityType   ActivityType @relation(fields: [activityTypeId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@id([activityTypeId, regimeId, id])
+  @@map("activityTypesOnRegimes")
+}
+
+model FullAPRAnswerType {
+  id        String            @id @default(cuid())
+  type      String            @unique
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  questions FullAPRQuestion[]
+
+  @@map("fullAPRAnswerTypes")
+}
+
+model FullAPR {
+  id                         String                                         @id @default(cuid())
+  name                       String                                         @unique
+  minOfSignatures            Int
+  companyId                  String
+  regimeId                   String
+  createdAt                  DateTime                                       @default(now())
+  updatedAt                  DateTime                                       @updatedAt
+  company                    Company                                        @relation(fields: [companyId], references: [id])
+  regime                     Regime                                         @relation(fields: [regimeId], references: [id])
+  FullAPRFormSectionQuestion FullAPRFormOnFullAPRSectionOnFullAPRQuestion[]
+
+  @@map("fullAPRs")
+}
+
+model FullAPRSection {
+  id                         String                                         @id @default(cuid())
+  sectionTypeId              String
+  isMandatory                Boolean                                        @default(false)
+  createdAt                  DateTime                                       @default(now())
+  updatedAt                  DateTime                                       @updatedAt
+  images                     String[]
+  description                String?
+  code                       String?
+  sectionType                FullAPRSectionType                             @relation(fields: [sectionTypeId], references: [id], onDelete: Cascade)
+  FullAPRFormSectionQuestion FullAPRFormOnFullAPRSectionOnFullAPRQuestion[]
+
+  @@map("fullAPRSections")
+}
+
+model FullAPRSectionType {
+  id             String           @id @default(cuid())
+  name           String           @unique
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  FullAPRSection FullAPRSection[]
+
+  @@map("fullAPRSectionTypes")
+}
+
+model FullAPRQuestion {
+  id                         String                                         @id @default(cuid())
+  question                   String                                         @unique
+  image                      String?
+  popupMessage               String?
+  createdAt                  DateTime                                       @default(now())
+  updatedAt                  DateTime                                       @updatedAt
+  answersOnQuestions         FullAPRAnswersOnFullAPRQuestions[]
+  answerTypeId               String
+  answerType                 FullAPRAnswerType                              @relation(fields: [answerTypeId], references: [id])
+  tableValues                Json?                                          @db.Json
+  FullAPRFormSectionQuestion FullAPRFormOnFullAPRSectionOnFullAPRQuestion[]
+
+  @@map("fullAPRQuestions")
+}
+
+model FullAPRFormOnFullAPRSectionOnFullAPRQuestion {
+  id            String   @id @default(cuid())
+  aprId         String
+  sectionId     String
+  questionId    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  orderQuestion Int
+  orderSection  Int
+
+  fullAPR         FullAPR         @relation(fields: [aprId], references: [id], onDelete: Cascade)
+  fullAPRSection  FullAPRSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  fullAPRquestion FullAPRQuestion @relation(fields: [questionId], references: [id])
+
+  @@map("fullAPRFormSectionQuestions")
+}
+
+model FullAPRAnswer {
+  id                 String                             @id @default(cuid())
+  answer             String                             @unique
+  createdAt          DateTime                           @default(now())
+  updatedAt          DateTime                           @updatedAt
+  answersOnQuestions FullAPRAnswersOnFullAPRQuestions[]
+
+  @@map("fullAPRAnswers")
+}
+
+model FullAPRAnswersOnFullAPRQuestions {
+  id             String          @id @default(cuid())
+  questionId     String
+  question       FullAPRQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerId       String
+  answer         FullAPRAnswer   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  expectedAnswer Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([questionId, answerId])
+  @@map("fullAPRAnswersOnFullAPRQuestions")
+}
+
+model FullAPRAnswersProjection {
+  id           String   @id
+  sections     Json     @db.JsonB // [ {id, name, images:[],  questions: [{id, question,answered, answers, observation, images: [], evidenceImage, ...}], ... } ]
+  service      Json     @db.JsonB // {id,name}
+  regime       Json     @db.JsonB // {id,name}
+  fullAPRForm  Json     @db.JsonB // {id, name}
+  company      Json     @db.JsonB // {id,name}
+  activityType Json     @db.JsonB // {id, name}
+  workTasks    Json?    @db.JsonB // ['workTask']
+  serviceNote  String
+  signatures   Json     @db.JsonB // [ { collaboratorName, image, matricule, isTitular, isSubistitute }  ]
+  startDateIn  DateTime
+  endDateIn    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("fullAPRAnswersProjections")
+}
+
+model VideosRetentionPolicy {
+  id            String   @id @default(cuid())
+  retentionDays Int
+  userId        String
+  lastEditedBy  User     @relation(fields: [userId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("videoRetentionPolicies")
+}
